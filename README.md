@@ -10,6 +10,50 @@ singularity --help
 Requires Node 20+ (22+ for `sandbox connect`) and either a Solana keypair (`solana-keygen new`) or a compute API key. No
 account and no dashboard login — your wallet *is* the account.
 
+## AI Wrapped 2026
+
+Your year of AI coding on one page. No keypair, no login.
+
+```bash
+npx -y @singularity-layer/cli@latest wrapped --x yourhandle
+```
+
+| Option | What it does |
+|---|---|
+| `--x <handle>` | your X handle for the page (`@handle` or `handle`) |
+| `--name <name>` | a display name, up to 40 characters |
+| `--dry-run` | print exactly what would be uploaded, send nothing |
+| `--file <path>` | write the upload to a file, send nothing |
+| `--no-open` | print the link but do not open the browser |
+| `--api <url>` | upload somewhere else (or set `SINGULARITY_WRAPPED_API`) |
+
+**How it counts.** It runs the open-source counter [tokscale](https://github.com/junhoyeo/tokscale), pinned to
+exactly `4.24.0`, on your machine, and only these read-only commands:
+
+```
+npx -y tokscale@4.24.0 pricing refresh --json --no-spinner
+npx -y tokscale@4.24.0 models --year 2026 --json --no-spinner --group-by client,model --offline
+npx -y tokscale@4.24.0 hourly --year 2026 --json --no-spinner --offline
+```
+
+Never `submit`, `login`, `wrapped`, `config` or anything that writes to tokscale's servers.
+
+**Why `--offline`.** From tokscale 4.24.0's source: without it, a report does more than download public
+prices. It imports your Cursor desktop session and calls Cursor's API with it, runs the Amp CLI to sync,
+and syncs Capy with stored credentials. So the two reports run offline, and prices come from
+`pricing refresh` first, which only downloads the public LiteLLM, OpenRouter and models.dev price lists into
+tokscale's local cache. If that download fails, the reports use whatever prices are cached (costs can then
+show as 0). Cursor usage is counted only from what tokscale has already cached on your machine.
+
+**What is uploaded.** Only this, and `--dry-run` shows it to you byte for byte: totals (tokens, cost,
+messages), tokens per local day of 2026, tokens per hour of the day, the top 30 apps and top 80 models with
+their sums, your time zone name, and the optional name and X handle. No file paths, project or workspace
+names, session ids, prompts, code, hostnames or usernames. A model named by a file path is cut to its file
+name. tokscale's hourly keys are already local time, so days and hours are your local days and hours.
+
+The upload returns a link to your page. **The link contains your private edit key**: keep it to edit or
+delete your Wrapped.
+
 ## Processors
 
 A Processor is a loop you write; we host it, run it on demand, and buyers pay **you** directly per
