@@ -17,11 +17,13 @@
 import { parseArgs, loadCreds, api, ok, die, type Flags } from './auth.js';
 import * as processors from './processors.js';
 import * as sandbox from './sandbox.js';
+import * as wrapped from './wrapped.js';
 import { VERSION } from './version.js';
 
 const COMMANDS: Record<string, { run: (words: string[], flags: Flags) => Promise<void>; blurb: string }> = {
     processors: { run: processors.run, blurb: 'deploy loops we host and run on demand' },
     sandbox: { run: sandbox.run, blurb: 'use your Coding sandbox: terminal, SSH / VS Code, exec, files, OpenAI-compatible key' },
+    wrapped: { run: (words, flags) => wrapped.run(words, flags), blurb: 'AI Wrapped 2026: your year of AI coding on one page (no login needed)' },
 };
 
 const HELP = `singularity ${VERSION} — build on the Singularity Cloud Network
@@ -58,7 +60,9 @@ async function main(): Promise<void> {
     // command word, so the help branch claimed it and printed the whole help text — which is exactly
     // what a version check in someone's install script does not want.
     if (flags.version || cmd === 'version') { ok(VERSION); return; }
-    if (!cmd || flags.help || cmd === 'help') { ok(HELP); process.exit(cmd && cmd !== 'help' ? 1 : 0); }
+    // `wrapped --help` is the wrapped command's own help: it is the one people reach through a bare npx
+    // line, with no `singularity --help` habit to fall back on.
+    if (!cmd || (flags.help && cmd !== 'wrapped') || cmd === 'help') { ok(HELP); process.exit(cmd && cmd !== 'help' ? 1 : 0); }
 
     if (cmd === 'whoami') {
         // With a key there is no local address to print: the wallet lives on the key's row in the
