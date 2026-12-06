@@ -25,7 +25,7 @@
 
 import { spawn as nodeSpawn } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, win32 } from 'node:path';
 import type { Flags } from './auth.js';
 
 // ─── The upload contract ─────────────────────────────────────────────────────
@@ -303,9 +303,12 @@ export type Spawner = (cmd: string, args: string[], timeoutMs: number) => Promis
  */
 export function npxInvocation(platform = process.platform, execPath = process.execPath, exists = existsSync): { cmd: string; prefix: string[] } {
     if (platform === 'win32') {
-        const cli = join(dirname(execPath), 'node_modules', 'npm', 'bin', 'npx-cli.js');
-        if (exists(cli)) return { cmd: execPath, prefix: [cli] };
-        return { cmd: 'npx.exe', prefix: [] };
+        // Absolute paths only: a bare name would be looked up in the current folder first on Windows.
+        const beside = join(dirname(execPath), 'node_modules', 'npm', 'bin', 'npx-cli.js');
+        if (exists(beside)) return { cmd: execPath, prefix: [beside] };
+        const viaNpm = process.env.npm_execpath ? join(dirname(process.env.npm_execpath), 'npx-cli.js') : '';
+        if (viaNpm && exists(viaNpm)) return { cmd: execPath, prefix: [viaNpm] };
+        throw new WrappedError("Couldn't find npx next to Node. Reinstall Node.js 20 or newer from nodejs.org and try again.");
     }
     return { cmd: 'npx', prefix: [] };
 }
@@ -383,7 +386,10 @@ const SAFE_URL = /^https?:\/\/[A-Za-z0-9.-]+(:\d+)?(\/[A-Za-z0-9\-._~/#?=:]*)?$/
 export function openCommand(url: string, platform = process.platform): [string, string[]] | null {
     if (!SAFE_URL.test(url)) return null;
     if (platform === 'darwin') return ['open', [url]];
-    if (platform === 'win32') return ['cmd', ['/c', 'start', '""', url]];
+    if (platform === 'win32') {
+        const sysRoot = process.env.SystemRoot || 'C:\\Windows';
+        return [process.env.ComSpec || win32.join(sysRoot, 'System32', 'cmd.exe'), ['/c', 'start', '""', url]];
+    }
     if (platform === 'linux' || platform === 'freebsd' || platform === 'openbsd') return ['xdg-open', [url]];
     return null;
 }

@@ -169,6 +169,16 @@ describe('flags', () => {
 
 const FORBIDDEN = ['submit', 'login', 'logout', 'autosubmit', 'wrapped', 'config', 'delete-submitted-data', 'import', 'cursor'];
 
+describe('windows npx lookup', () => {
+    it('never falls back to a bare npx name', () => {
+        const saved = process.env.npm_execpath;
+        delete process.env.npm_execpath;
+        try {
+            expect(() => npxInvocation('win32', 'C:\\node\\node.exe', () => false)).toThrow(/Couldn't find npx/);
+        } finally { if (saved !== undefined) process.env.npm_execpath = saved; }
+    });
+});
+
 describe('tokscale argv', () => {
     it('is pinned to exactly 4.24.0 and uses only read-only commands', () => {
         expect(tokscaleArgv('models')).toEqual(['-y', 'tokscale@4.24.0', 'models', '--year', '2026', '--json', '--no-spinner', '--group-by', 'client,model', '--offline']);
@@ -294,7 +304,10 @@ describe('helpers', () => {
         const u = 'https://www.singularitylayer.cc/ai2026/ada#k_9-x';
         expect(openCommand(u, 'darwin')).toEqual(['open', [u]]);
         expect(openCommand(u, 'linux')).toEqual(['xdg-open', [u]]);
-        expect(openCommand(u, 'win32')).toEqual(['cmd', ['/c', 'start', '""', u]]);
+        const win = openCommand(u, 'win32')!;
+        expect(win[0]).toMatch(/cmd\.exe$/i); // absolute cmd.exe, never a bare name found in the cwd
+        expect(win[0]).not.toBe('cmd');
+        expect(win[1]).toEqual(['/c', 'start', '""', u]);
         expect(openCommand('https://x.example.com/a&calc', 'win32')).toBeNull();
         expect(openCommand('file:///etc/passwd', 'darwin')).toBeNull();
     });
