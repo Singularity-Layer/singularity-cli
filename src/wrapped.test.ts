@@ -215,6 +215,7 @@ function harness(opts: { models?: unknown; hourly?: unknown; spawnFail?: boolean
         out: (s) => out.push(s),
         err: (s) => err.push(s),
         writeFile: (p, d) => { files[p] = d; },
+        writeNewFile: (p, d) => { if (p in files) throw Object.assign(new Error('exists'), { code: 'EEXIST' }); files[p] = d; },
         open: (u) => opened.push(u),
         hasDisplay: () => true,
         tz: () => 'Europe/Berlin',
@@ -239,6 +240,16 @@ describe('share card + leaderboard step', () => {
         expect(text).toMatch(/share card: .*ai-wrapped-2026\.png/);
         expect(text).toContain(FULL.claimUrl);
         expect(text).toMatch(/global leaderboard/);
+    });
+
+    it('never overwrites an existing file: picks the next free name', async () => {
+        const h = harness({ fetchImpl: (async (u: string) => String(u).endsWith('card.png')
+            ? new Response(PNG, { status: 200, headers: { 'content-type': 'image/png' } })
+            : new Response(JSON.stringify(FULL), { status: 201 })) as unknown as typeof fetch });
+        h.files['ai-wrapped-2026.png'] = 'precious';
+        await wrapped(OPTS, h.deps);
+        expect(h.files['ai-wrapped-2026.png']).toBe('precious');
+        expect(h.files['ai-wrapped-2026-2.png']).toEqual(PNG);
     });
 
     it('never writes a non-PNG; falls back to printing the image link', async () => {

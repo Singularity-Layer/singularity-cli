@@ -382,7 +382,7 @@ export const CARD_FILE = 'ai-wrapped-2026.png';
 const MAX_CARD_BYTES = 5 * 1024 * 1024;
 
 /** Downloads the final share card PNG next to the user, so their agent can show it. Never fatal. */
-export async function saveCard(imageUrl: string, deps: Pick<Deps, 'fetch' | 'writeFile'>, path = CARD_FILE): Promise<string | null> {
+export async function saveCard(imageUrl: string, deps: Pick<Deps, 'fetch' | 'writeNewFile'>): Promise<string | null> {
     try {
         const r = await deps.fetch(imageUrl, { signal: AbortSignal.timeout(20_000) });
         if (!r.ok || !(r.headers.get('content-type') || '').startsWith('image/png')) return null;
@@ -390,8 +390,17 @@ export async function saveCard(imageUrl: string, deps: Pick<Deps, 'fetch' | 'wri
         if (buf.length === 0 || buf.length > MAX_CARD_BYTES) return null;
         // PNG signature check: only ever write a real PNG.
         if (buf[0] !== 0x89 || buf[1] !== 0x50 || buf[2] !== 0x4e || buf[3] !== 0x47) return null;
-        deps.writeFile(path, buf);
-        return resolve(path);
+        // Never overwrite or follow an existing file/symlink: take the first free name.
+        for (let i = 1; i <= 20; i++) {
+            const path = i === 1 ? CARD_FILE : CARD_FILE.replace('.png', `-${i}.png`);
+            try {
+                deps.writeNewFile(path, buf);
+                return resolve(path);
+            } catch (e) {
+                if ((e as NodeJS.ErrnoException)?.code !== 'EEXIST') return null;
+            }
+        }
+        return null;
     } catch {
         return null;
     }
@@ -460,6 +469,8 @@ export interface Deps {
     out: (s: string) => void;
     err: (s: string) => void;
     writeFile: (path: string, data: string | Uint8Array) => void;
+    /** Creates a NEW file only (O_EXCL: fails if anything, including a symlink, is already there). */
+    writeNewFile: (path: string, data: Uint8Array) => void;
     open: (url: string) => void;
     hasDisplay: () => boolean;
     tz: () => string;
@@ -472,6 +483,7 @@ export const defaultDeps = (): Deps => ({
     out: (s) => console.log(s),
     err: (s) => console.error(s),
     writeFile: (p, d) => writeFileSync(p, d),
+    writeNewFile: (p, d) => writeFileSync(p, d, { flag: 'wx' }),
     open: openInBrowser,
     hasDisplay: () => hasDisplay(),
     tz: () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
