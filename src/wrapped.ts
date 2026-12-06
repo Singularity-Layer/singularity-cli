@@ -25,7 +25,7 @@
 
 import { spawn as nodeSpawn } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
-import { dirname, join, win32 } from 'node:path';
+import { dirname, join, win32, resolve } from 'node:path';
 import type { Flags } from './auth.js';
 
 // ─── The upload contract ─────────────────────────────────────────────────────
@@ -347,7 +347,7 @@ async function refreshPricing(spawner: Spawner): Promise<boolean> {
 
 // ─── Upload ──────────────────────────────────────────────────────────────────
 
-export interface UploadResult { id: string; slug: string; key: string; url: string }
+export interface UploadResult { id: string; slug: string; key: string; url: string; imageUrl?: string; claimUrl?: string }
 
 export async function upload(api: string, body: string, fetchImpl: typeof fetch = fetch): Promise<UploadResult> {
     let res: Response;
@@ -372,7 +372,29 @@ export async function upload(api: string, body: string, fetchImpl: typeof fetch 
     }
     if (!res.ok) throw new WrappedError(`The server said no (${res.status})${serverMsg ? `: ${serverMsg}` : ''}`);
     if (!data || typeof data.url !== 'string' || !/^https?:\/\//.test(data.url)) throw new WrappedError('The server answered without a link. Try again in a minute.');
-    return { id: String(data.id ?? ''), slug: String(data.slug ?? ''), key: String(data.key ?? ''), url: data.url };
+    const httpsOr = (v: unknown) => (typeof v === 'string' && /^https:\/\//.test(v) && SAFE_URL.test(v) ? v : undefined);
+    return { id: String(data.id ?? ''), slug: String(data.slug ?? ''), key: String(data.key ?? ''), url: data.url, imageUrl: httpsOr(data.imageUrl), claimUrl: httpsOr(data.claimUrl) };
+}
+
+// ─── Share card image ────────────────────────────────────────────────────────
+
+export const CARD_FILE = 'ai-wrapped-2026.png';
+const MAX_CARD_BYTES = 5 * 1024 * 1024;
+
+/** Downloads the final share card PNG next to the user, so their agent can show it. Never fatal. */
+export async function saveCard(imageUrl: string, deps: Pick<Deps, 'fetch' | 'writeFile'>, path = CARD_FILE): Promise<string | null> {
+    try {
+        const r = await deps.fetch(imageUrl, { signal: AbortSignal.timeout(20_000) });
+        if (!r.ok || !(r.headers.get('content-type') || '').startsWith('image/png')) return null;
+        const buf = new Uint8Array(await r.arrayBuffer());
+        if (buf.length === 0 || buf.length > MAX_CARD_BYTES) return null;
+        // PNG signature check: only ever write a real PNG.
+        if (buf[0] !== 0x89 || buf[1] !== 0x50 || buf[2] !== 0x4e || buf[3] !== 0x47) return null;
+        deps.writeFile(path, buf);
+        return resolve(path);
+    } catch {
+        return null;
+    }
 }
 
 // ─── Opening the browser ─────────────────────────────────────────────────────
@@ -437,7 +459,7 @@ export interface Deps {
     fetch: typeof fetch;
     out: (s: string) => void;
     err: (s: string) => void;
-    writeFile: (path: string, data: string) => void;
+    writeFile: (path: string, data: string | Uint8Array) => void;
     open: (url: string) => void;
     hasDisplay: () => boolean;
     tz: () => string;
@@ -481,12 +503,23 @@ export async function wrapped(opts: WrappedOptions, deps: Deps): Promise<Wrapped
     }
 
     const res = await upload(opts.api, body, deps.fetch);
+    const image = res.imageUrl ? await saveCard(res.imageUrl, deps) : null;
     deps.out([
         '  Your AI Wrapped is ready:',
         '',
         `    ${res.url}`,
         '',
         '  This link contains your private edit key. Keep it to edit or delete your Wrapped.',
+        '',
+        ...(image ? [`  Your share card: ${image}`, ''] : res.imageUrl ? [`  Your share card: ${res.imageUrl}`, ''] : []),
+        ...(res.claimUrl ? [
+            '  Last step: join the global leaderboard. Log in to claim your spot and pick your own link:',
+            '',
+            `    ${res.claimUrl}`,
+            '',
+        ] : []),
+        '  (AI agents: show the user the share card image above, then suggest they open the',
+        '   leaderboard link to log in and claim their spot.)',
         '',
     ].join('\n'));
     if (opts.open && deps.hasDisplay()) deps.open(res.url);

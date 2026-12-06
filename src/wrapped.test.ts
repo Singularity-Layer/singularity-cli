@@ -201,7 +201,7 @@ function harness(opts: { models?: unknown; hourly?: unknown; spawnFail?: boolean
     const out: string[] = [];
     const err: string[] = [];
     const opened: string[] = [];
-    const files: Record<string, string> = {};
+    const files: Record<string, string | Uint8Array> = {};
     const fetchMock = vi.fn(opts.fetchImpl ?? (async () => new Response(JSON.stringify({ id: 'i1', slug: 'ada', key: 'k', url: 'https://www.singularitylayer.cc/ai2026/ada#k' }), { status: 200 })));
     const deps: Deps = {
         spawner: async (cmd, args): Promise<SpawnResult> => {
@@ -225,6 +225,39 @@ function harness(opts: { models?: unknown; hourly?: unknown; spawnFail?: boolean
 
 const OPTS: WrappedOptions = { dryRun: false, open: true, api: 'https://www.singularitylayer.cc' };
 
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+const FULL = { id: 'i1', slug: 'i1', key: 'k', url: 'https://www.singularitylayer.cc/ai2026/i1#k=k', imageUrl: 'https://www.singularitylayer.cc/ai2026/i1/card.png', claimUrl: 'https://studio.x402layer.cc/ai2026/claim?id=i1#k=k' };
+
+describe('share card + leaderboard step', () => {
+    it('saves the card PNG and ends with the login link for the leaderboard', async () => {
+        const h = harness({ fetchImpl: (async (u: string) => String(u).endsWith('card.png')
+            ? new Response(PNG, { status: 200, headers: { 'content-type': 'image/png' } })
+            : new Response(JSON.stringify(FULL), { status: 201 })) as unknown as typeof fetch });
+        await wrapped(OPTS, h.deps);
+        expect(h.files['ai-wrapped-2026.png']).toEqual(PNG);
+        const text = h.out.join('\n');
+        expect(text).toMatch(/share card: .*ai-wrapped-2026\.png/);
+        expect(text).toContain(FULL.claimUrl);
+        expect(text).toMatch(/global leaderboard/);
+    });
+
+    it('never writes a non-PNG; falls back to printing the image link', async () => {
+        const h = harness({ fetchImpl: (async (u: string) => String(u).endsWith('card.png')
+            ? new Response('<html>', { status: 200, headers: { 'content-type': 'image/png' } })
+            : new Response(JSON.stringify(FULL), { status: 201 })) as unknown as typeof fetch });
+        await wrapped(OPTS, h.deps);
+        expect(h.files['ai-wrapped-2026.png']).toBeUndefined();
+        expect(h.out.join('\n')).toContain(`share card: ${FULL.imageUrl}`);
+    });
+
+    it('ignores non-https or odd image/claim links from the server', async () => {
+        const h = harness({ fetchImpl: (async () => new Response(JSON.stringify({ ...FULL, imageUrl: 'http://x/a.png', claimUrl: 'javascript:alert(1)' }), { status: 201 })) as unknown as typeof fetch });
+        await wrapped(OPTS, h.deps);
+        expect(h.fetchMock).toHaveBeenCalledTimes(1);
+        expect(h.out.join('\n')).not.toMatch(/javascript:|http:\/\/x/);
+    });
+});
+
 describe('wrapped command', () => {
     it('spawns exactly the three fixed commands, in order', async () => {
         const h = harness();
@@ -245,7 +278,7 @@ describe('wrapped command', () => {
         const h = harness();
         const u = await wrapped({ ...OPTS, file: 'w.json' }, h.deps);
         expect(h.fetchMock).not.toHaveBeenCalled();
-        expect(JSON.parse(h.files['w.json']!)).toEqual(u);
+        expect(JSON.parse(h.files['w.json'] as string)).toEqual(u);
     });
 
     it('uploads the exact body to /api/ai2026, prints and opens the url', async () => {
