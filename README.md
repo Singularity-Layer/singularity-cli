@@ -27,29 +27,23 @@ npx -y @singularity-layer/cli@latest wrapped --x yourhandle
 | `--no-open` | print the link but do not open the browser |
 | `--api <url>` | upload somewhere else (or set `SINGULARITY_WRAPPED_API`) |
 
-**How it counts.** It runs the open-source counter [tokscale](https://github.com/junhoyeo/tokscale), pinned to
-exactly `4.24.0`, on your machine, and only these read-only commands:
+**How it counts.** It runs an open-source usage counter, pinned to one exact version, on your machine, and
+only its read-only report commands: one that refreshes public model prices, and two that read your 2026 usage
+by app and model and by hour. It never runs anything that logs in, submits or writes to the counter's own
+servers. The exact pinned commands are in `src/wrapped.ts`.
 
-```
-npx -y tokscale@4.24.0 pricing refresh --json --no-spinner
-npx -y tokscale@4.24.0 models --year 2026 --json --no-spinner --group-by client,model --offline
-npx -y tokscale@4.24.0 hourly --year 2026 --json --no-spinner --offline
-```
-
-Never `submit`, `login`, `wrapped`, `config` or anything that writes to tokscale's servers.
-
-**Why `--offline`.** From tokscale 4.24.0's source: without it, a report does more than download public
-prices. It imports your Cursor desktop session and calls Cursor's API with it, runs the Amp CLI to sync,
-and syncs Capy with stored credentials. So the two reports run offline, and prices come from
-`pricing refresh` first, which only downloads the public LiteLLM, OpenRouter and models.dev price lists into
-tokscale's local cache. If that download fails, the reports use whatever prices are cached (costs can then
-show as 0). Cursor usage is counted only from what tokscale has already cached on your machine.
+**Why the reports run offline.** Without the offline flag, the counter's reports do more than download
+public prices: they import your Cursor desktop session and call Cursor's API with it, run the Amp CLI to
+sync, and sync Capy with stored credentials. So the two reports run offline, and prices come from the price
+refresh first, which only downloads the public LiteLLM, OpenRouter and models.dev price lists into the
+counter's local cache. If that download fails, the reports use whatever prices are cached (costs can then
+show as 0). Cursor usage is counted only from what the counter has already cached on your machine.
 
 **What is uploaded.** Only this, and `--dry-run` shows it to you byte for byte: totals (tokens, cost,
 messages), tokens per local day of 2026, tokens per hour of the day, the top 30 apps and top 80 models with
 their sums, your time zone name, and the optional name and X handle. No file paths, project or workspace
 names, session ids, prompts, code, hostnames or usernames. A model named by a file path is cut to its file
-name. tokscale's hourly keys are already local time, so days and hours are your local days and hours.
+name. The counter's hourly keys are already local time, so days and hours are your local days and hours.
 
 The upload returns a link to your page. **The link contains your private edit key**: keep it to edit or
 delete your Wrapped.
