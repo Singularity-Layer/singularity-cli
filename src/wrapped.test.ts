@@ -8,7 +8,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { parseArgs } from './auth.js';
 import {
     buildUpload, parseWrappedFlags, normalizeX, sanitizeModelId, tokscaleArgv, TOKSCALE_COMMANDS, npxInvocation,
-    wrapped, run, openCommand, hasDisplay, humanTokens, bodyOf, byteLength, MAX_BODY_BYTES, WrappedError,
+    wrapped, run, openCommand, HELP, hasDisplay, humanTokens, bodyOf, byteLength, MAX_BODY_BYTES, WrappedError,
     type Deps, type SpawnResult, type WrappedOptions,
 } from './wrapped.js';
 
@@ -323,6 +323,16 @@ describe('wrapped command', () => {
     it('tokscale not runnable: friendly error', async () => {
         const h = harness({ spawnFail: true });
         await expect(wrapped(OPTS, h.deps)).rejects.toThrow(/Node 20/);
+    });
+
+    it('never names the third-party counter in user-facing text (help, progress, errors, summary)', async () => {
+        expect(HELP).not.toMatch(/tokscale/i);
+        const ok = harness({});
+        await wrapped(OPTS, ok.deps);
+        expect([...ok.out, ...ok.err].join('\n')).not.toMatch(/tokscale/i);
+        const bad = harness({ spawnFail: true });
+        const e = await wrapped(OPTS, bad.deps).catch((x: unknown) => x as Error);
+        expect(e.message).not.toMatch(/tokscale/i);
     });
 
     it('server errors show the server message; 429 says rate limited', async () => {

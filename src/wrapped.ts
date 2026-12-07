@@ -326,7 +326,7 @@ export const defaultSpawner: Spawner = (cmd, args, timeoutMs) => new Promise((re
     child.on('close', (code) => done({ code, stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(err).toString('utf8') }));
 });
 
-const TOKSCALE_HELP = 'Could not run tokscale, the open-source counter this uses. It needs Node 20 or newer and a network connection the first time (npx downloads it).';
+const TOKSCALE_HELP = 'Could not run the open-source usage counter this uses. It needs Node 20 or newer and a network connection the first time (npx downloads it).';
 
 async function runTokscale(spawner: Spawner, which: 'models' | 'hourly'): Promise<unknown> {
     const { cmd, prefix } = npxInvocation();
@@ -335,7 +335,7 @@ async function runTokscale(spawner: Spawner, which: 'models' | 'hourly'): Promis
         const tail = (r.error?.message || r.stderr || '').trim().split('\n').slice(-3).join('\n');
         throw new WrappedError(`${TOKSCALE_HELP}${tail ? `\n\n  ${tail.replace(/\n/g, '\n  ')}` : ''}`);
     }
-    try { return JSON.parse(r.stdout); } catch { throw new WrappedError(`${TOKSCALE_HELP}\n\n  tokscale ${which} did not return JSON`); }
+    try { return JSON.parse(r.stdout); } catch { throw new WrappedError(`${TOKSCALE_HELP}\n\n  the ${which} report did not return JSON`); }
 }
 
 /** Best effort: fresh public price catalogs. Failure is fine, the reports use the cache. */
@@ -447,8 +447,8 @@ export const HELP = `singularity wrapped: AI Wrapped ${YEAR}, your year of AI co
 
 usage: singularity wrapped [options]
 
-Counts your ${YEAR} AI coding usage on this machine with tokscale ${TOKSCALE_VERSION} (open source,
-runs locally), shows a summary, and uploads ONLY the totals to make your Wrapped page:
+Counts your ${YEAR} AI coding usage on this machine with a pinned open-source usage counter
+(runs locally), shows a summary, and uploads ONLY the totals to make your Wrapped page:
 tokens per day and per hour, and per-app and per-model sums. No file paths, project names,
 prompts or code ever leave your machine.
 
@@ -492,7 +492,7 @@ export const defaultDeps = (): Deps => ({
 
 /** Does the work. Throws WrappedError with a friendly message; returns the upload it built. */
 export async function wrapped(opts: WrappedOptions, deps: Deps): Promise<WrappedUpload> {
-    deps.err(`Counting your ${YEAR} AI coding usage with tokscale ${TOKSCALE_VERSION} (open source, runs on this machine)...`);
+    deps.err(`Counting your ${YEAR} AI coding usage (open-source counter, runs on this machine)...`);
     await refreshPricing(deps.spawner);
     const models = await runTokscale(deps.spawner, 'models') as BuildInput['models'];
     const hourly = await runTokscale(deps.spawner, 'hourly') as BuildInput['hourly'];
